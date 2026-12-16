@@ -1,0 +1,26 @@
+services:
+  bmsvision:
+    build: .
+    image: bmsvision:latest
+    container_name: bmsvision
+    restart: unless-stopped
+    # Host networking lets MQTT_HOST=localhost reach a broker running on the same machine.
+    network_mode: host
+    env_file: .env
+    volumes:
+      # BlueZ (the host's Bluetooth service) is reached over D-Bus.
+      - /var/run/dbus:/var/run/dbus:ro
+      # Optional diagnostic log (DB_PATH=/data/bmsvision.db).
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    # If the log shows "AccessDenied" or "An AppArmor policy prevents this sender...",
+    # uncomment the next two lines (see README, Troubleshooting).
+    # security_opt:
+    #   - apparmor=unconfined
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

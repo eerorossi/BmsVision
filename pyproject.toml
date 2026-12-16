@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bmsvision"
+version = "0.1.0"
+description = "Bluetooth monitor for Vision LiFePO4 batteries (Tuner168 BMS), publishing to Home Assistant over MQTT discovery"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "bleak>=0.22",
+    "bleak-retry-connector>=3.5",
+    "aiomqtt>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-timeout>=2.3",
+    "jinja2>=3.1",
+    "amqtt>=0.11",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+bmsvision = "bmsvision.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+timeout = 60
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
