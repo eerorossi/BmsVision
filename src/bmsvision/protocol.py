@@ -11,14 +11,24 @@ Register map (all 16-bit, big endian). "verified" means confirmed against real b
     0x01        current, signed, 0.1 A, + charge / - discharge            verified (+-10 % vs shunt)
     0x02..      cell voltages, mV (count in 0x24)                         verified
     0x12-0x14   temperatures, signed degrees C                            verified
+    0x16        maximum charge current, 0.1 A                             from app
+    0x17        state of health, %                                        from app
     0x18        state of charge, %                                        verified
-    0x19        flags: bit0 charging, bit1 discharging,                   verified
-                bit2 (0x0004) low-temperature charge protection           inferred
+    0x19        status: low byte 0x01 charging, 0x02 discharging,         from app
+                0x04 protection (0x8004 = low-temperature protection)     verified
     0x1B        flags 2: 0x0400 low-temperature charge protection         inferred
-    0x24        number of cells                                           inferred
+    0x1C        fault flags (low byte): 0x01 voltage, 0x02 current,       from app
+                0x04 temperature, 0x10 cell imbalance
+    0x1D-0x1E   cycle count, 32 bit                                       from app
+    0x24        number of cells                                           verified
+    0x25        designed capacity, 0.1 Ah                                 from app
     0x69..0x77  ASCII model string and firmware                           verified
 
-The registers of the charge/discharge FETs themselves have not been found yet.
+"from app" = taken from the manufacturer's VIRC app (v1.3.0), which reads registers 0x00-0x25.
+
+There is no separate register for the charge/discharge FETs. The manufacturer's own app shows
+"CHGMOS On" / "DHGMOS On" from the charging / discharging status in 0x19, exactly like the
+charging and discharging states published here.
 """
 
 from __future__ import annotations
@@ -41,14 +51,24 @@ REG_CURRENT = 0x01
 REG_CELLS = 0x02
 REG_TEMPS = (0x12, 0x13, 0x14)
 REG_SOC = 0x18
+REG_MAX_CHARGE_CURRENT = 0x16
+REG_SOH = 0x17
 REG_FLAGS = 0x19
 REG_FLAGS2 = 0x1B
+REG_FAULTS = 0x1C
+REG_CYCLES = 0x1D  # 32 bit: 0x1D high word, 0x1E low word
 REG_CELL_COUNT = 0x24
+REG_DESIGN_CAPACITY = 0x25
 
 FLAG_CHARGING = 0x0001
 FLAG_DISCHARGING = 0x0002
 FLAG_COLD = 0x0004
 FLAG2_COLD = 0x0400
+
+FAULT_VOLTAGE = 0x01
+FAULT_CURRENT = 0x02
+FAULT_TEMPERATURE = 0x04
+FAULT_IMBALANCE = 0x10
 
 DEFAULT_CELLS = 4
 
@@ -109,6 +129,11 @@ class BatteryState:
     cells_mv: tuple[int, ...]
     flags: int
     flags2: int
+    soh: int = 100
+    max_charge_current: float = 0.0
+    cycles: int = 0
+    design_capacity: float = 0.0
+    faults: int = 0
 
     @property
     def power(self) -> float:
@@ -139,6 +164,11 @@ class BatteryState:
         return bool(self.flags & FLAG_COLD or self.flags2 & FLAG2_COLD)
 
     @property
+    def protection(self) -> bool:
+        """The BMS reports a protection state (status 0x0004)."""
+        return bool(self.flags & FLAG_COLD)
+
+    @property
     def charge_allowed(self) -> bool:
         """Derived: charging is allowed unless the low-temperature protection is active."""
         return not self.cold_protection
@@ -165,6 +195,11 @@ def decode(regs: list[int]) -> BatteryState:
         cells_mv=cells,
         flags=regs[REG_FLAGS],
         flags2=regs[REG_FLAGS2],
+        soh=regs[REG_SOH],
+        max_charge_current=regs[REG_MAX_CHARGE_CURRENT] * 0.1,
+        cycles=(regs[REG_CYCLES] << 16) | regs[REG_CYCLES + 1],
+        design_capacity=regs[REG_DESIGN_CAPACITY] * 0.1,
+        faults=regs[REG_FAULTS] & 0xFF,
     )
     if not 5.0 <= state.voltage <= 20.0:
         raise ValueRangeError(f"implausible pack voltage {state.voltage} V")
@@ -174,6 +209,8 @@ def decode(regs: list[int]) -> BatteryState:
         raise ValueRangeError(f"implausible temperatures {state.temperatures}")
     if not 0 <= state.soc <= 100:
         raise ValueRangeError(f"implausible state of charge {state.soc}")
+    if not 0 <= state.soh <= 100:
+        raise ValueRangeError(f"implausible state of health {state.soh}")
     return state
 
 

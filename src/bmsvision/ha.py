@@ -22,7 +22,14 @@ import aiomqtt
 
 from . import __version__
 from .config import Battery, Config
-from .protocol import BatteryState, Identity
+from .protocol import (
+    FAULT_CURRENT,
+    FAULT_IMBALANCE,
+    FAULT_TEMPERATURE,
+    FAULT_VOLTAGE,
+    BatteryState,
+    Identity,
+)
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +51,15 @@ NAMES: dict[str, dict[str, str]] = {
         "charge_allowed": "Lataus sallittu",
         "charging": "Lataus käynnissä",
         "discharging": "Purku käynnissä",
+        "soh": "Terveys (SOH)",
+        "max_charge_current": "Suurin latausvirta",
+        "cycles": "Syklit",
+        "design_capacity": "Suunniteltu kapasiteetti",
+        "protection": "Suojaus aktiivinen",
+        "fault_voltage": "Jännitevika",
+        "fault_current": "Virtavika",
+        "fault_temperature": "Lämpötilavika",
+        "fault_imbalance": "Kennojen epätasapaino",
         "flags": "Liput (raaka)",
         "last_update": "Viimeisin päivitys",
     },
@@ -62,6 +78,15 @@ NAMES: dict[str, dict[str, str]] = {
         "charge_allowed": "Charging allowed",
         "charging": "Charging",
         "discharging": "Discharging",
+        "soh": "State of health",
+        "max_charge_current": "Maximum charge current",
+        "cycles": "Cycles",
+        "design_capacity": "Designed capacity",
+        "protection": "Protection active",
+        "fault_voltage": "Voltage fault",
+        "fault_current": "Current fault",
+        "fault_temperature": "Temperature fault",
+        "fault_imbalance": "Cell imbalance",
         "flags": "Raw flags",
         "last_update": "Last update",
     },
@@ -197,6 +222,57 @@ def entity_specs(language: str, n_cells: int) -> list[EntitySpec]:
         for i in range(1, n_cells + 1)
     ]
     specs += [
+        EntitySpec(
+            "protection",
+            n["protection"],
+            component="binary_sensor",
+            device_class="problem",
+        ),
+        EntitySpec(
+            "soh",
+            n["soh"],
+            unit="%",
+            state_class="measurement",
+            precision=0,
+            category="diagnostic",
+            icon="mdi:battery-heart-variant",
+        ),
+        EntitySpec(
+            "cycles",
+            n["cycles"],
+            state_class="total_increasing",
+            precision=0,
+            category="diagnostic",
+            icon="mdi:counter",
+        ),
+        EntitySpec(
+            "max_charge_current",
+            n["max_charge_current"],
+            unit="A",
+            device_class="current",
+            precision=1,
+            category="diagnostic",
+        ),
+        EntitySpec(
+            "design_capacity",
+            n["design_capacity"],
+            unit="Ah",
+            precision=0,
+            category="diagnostic",
+            icon="mdi:battery-high",
+        ),
+    ]
+    specs += [
+        EntitySpec(
+            f"fault_{name}",
+            n[f"fault_{name}"],
+            component="binary_sensor",
+            device_class="problem",
+            category="diagnostic",
+        )
+        for name in ("voltage", "current", "temperature", "imbalance")
+    ]
+    specs += [
         EntitySpec("flags", n["flags"], category="diagnostic", icon="mdi:flag"),
         EntitySpec(
             "last_update", n["last_update"], device_class="timestamp", category="diagnostic"
@@ -237,6 +313,15 @@ def state_payload(state: BatteryState, now: datetime) -> str:
         "charge_allowed": state.charge_allowed,
         "charging": state.charging,
         "discharging": state.discharging,
+        "protection": state.protection,
+        "soh": state.soh,
+        "cycles": state.cycles,
+        "max_charge_current": round(state.max_charge_current, 1),
+        "design_capacity": round(state.design_capacity, 1),
+        "fault_voltage": bool(state.faults & FAULT_VOLTAGE),
+        "fault_current": bool(state.faults & FAULT_CURRENT),
+        "fault_temperature": bool(state.faults & FAULT_TEMPERATURE),
+        "fault_imbalance": bool(state.faults & FAULT_IMBALANCE),
         "flags": state.flags_text,
         "last_update": now.isoformat(timespec="seconds"),
     }

@@ -18,9 +18,14 @@ Sovellus **vain lukee** akkua. Se ei kirjoita BMS:lle mitään.
 | Lämpötila 3 (°C) | sensori | piilotettu oletuksena, on havaittu aina samaksi kuin 2 |
 | Pienin / suurin kennojännite, kennojen ero (mV) | sensori | kennojen tasapaino |
 | Kenno 1…n (mV) | sensori | diagnostiikka |
-| Lataus sallittu | binäärisensori | **johdettu**, ks. alla |
-| Lataus käynnissä | binäärisensori | BMS:n lippu |
-| Purku käynnissä | binäärisensori | BMS:n lippu |
+| Lataus sallittu | binäärisensori | johdettu suojauslipusta, ks. alla |
+| Lataus käynnissä | binäärisensori | BMS:n tilarekisteri (valmistajan apin "CHGMOS") |
+| Purku käynnissä | binäärisensori | BMS:n tilarekisteri (valmistajan apin "DHGMOS") |
+| Suojaus aktiivinen | binäärisensori | BMS on suojaustilassa (esim. kylmäsuojaus) |
+| Jännite-, virta-, lämpötilavika, kennojen epätasapaino | binäärisensori | BMS:n vikalippu, diagnostiikka |
+| Terveys (SOH, %) | sensori | diagnostiikka |
+| Syklit | sensori | latausjaksojen määrä, diagnostiikka |
+| Suurin latausvirta (A), suunniteltu kapasiteetti (Ah) | sensori | diagnostiikka |
 | Liput (raaka) | sensori | diagnostiikka, esim. `8004/0400` |
 | Viimeisin päivitys | aikaleima | diagnostiikka |
 
@@ -29,16 +34,16 @@ peräkkäistä virhettä) tai kun sovellus ei ole käynnissä.
 
 ### Lataus- ja purku-FET:n tila
 
-BMS:n FET-rekisteriä ei ole vielä löydetty, joten FET-tilat on **johdettu** lipuista:
+BMS:ssä ei ole erillistä FET-rekisteriä. Valmistajan oma appi (VIRC) näyttää "CHGMOS On" ja
+"DHGMOS On" suoraan tilarekisteristä `0x19`: alatavu `01` = lataus, `02` = purku, `04` =
+suojaus. Tässä sovelluksessa tilat tulevat samasta rekisteristä, joten ne vastaavat appia.
 
+- **Lataus käynnissä** ja **Purku käynnissä** kertovat, että BMS ilmoittaa virran kulkevan
+  kyseiseen suuntaan.
 - **Lataus sallittu** on pois päältä, kun BMS:n kylmäsuojaus on päällä (liput `0x0004` /
   `0x0400`). Tämä on päätelmä havainnoista: kylmäsuojauksessa ollut akku ei ottanut latausta
   eikä tasannut jännitettä toisen akun kanssa, ja suojaus vapautui noin +3 °C:ssa. Muita
   suojauksia (ylijännite yms.) se ei tunnista.
-- **Lataus käynnissä** ja **Purku käynnissä** kertovat, että BMS ilmoittaa virran kulkevan
-  kyseiseen suuntaan. Ne eivät ole FET:n asento.
-
-Kun oikea FET-rekisteri löytyy, se lisätään omaksi sensorikseen.
 
 ## Vaatimukset
 
@@ -119,8 +124,9 @@ kuvattu tiedoston [`src/bmsvision/protocol.py`](src/bmsvision/protocol.py) aluss
 selvitetty kokeilemalla oikeilla akuilla ja verrattu Victron SmartShuntin lukemiin; valmistaja ei
 julkaise protokollaa.
 
-Jos haluat auttaa FET-rekisterin etsinnässä, laita `DB_PATH` päälle ja kerää raakarekisterit
-tilanteista, joissa suojaus laukeaa.
+Osa rekistereistä (SOH, syklit, vikaliput, latausvirta, kapasiteetti) on luettu valmistajan
+VIRC-apin (v1.3.0) koodista. Jos haluat tutkia rekistereitä itse, laita `DB_PATH` päälle ja
+kerää raakarekisterit tilanteista, joissa suojaus laukeaa.
 
 ## Vianmääritys
 
@@ -147,7 +153,9 @@ Testit käyttävät oikeilta akuilta luettuja rekisteridumppeja (`tests/conftest
 
 ## Tunnetut rajoitukset
 
-- FET-tilat on johdettu (ks. yllä).
+- FET-tilat ovat BMS:n tilalippuja, eivät mitattu FET:n asento (valmistajan appikaan ei lue
+  muuta).
+- Täyden latauksen kapasiteetti (`0x1F`–`0x20`) puuttuu: arvo on 0, eikä sen yksikköä tiedetä.
 - Virran yksikkö (0,1 A) on varmistettu shuntilla noin ±10 %:n tarkkuudella.
 - Lämpötila-anturien sijaintia akussa ei tiedetä.
 - Mukana ei ole Home Assistantin REST API -toteutusta; MQTT discovery valittiin, koska

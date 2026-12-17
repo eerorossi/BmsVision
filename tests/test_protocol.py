@@ -118,3 +118,26 @@ def test_identity():
     assert identity.model == "LFP-BLE-4S-100A"
     assert identity.firmware == "B03T01"
     assert protocol.decode_identity([0] * 15) == protocol.Identity("", "")
+
+
+def test_extra_values_from_manufacturer_app_registers():
+    state = protocol.decode(AKKU1_COLD)
+    assert state.soh == 100
+    assert state.max_charge_current == pytest.approx(75.0)
+    assert state.design_capacity == pytest.approx(100.0)
+    assert state.cycles == 20
+    assert state.faults == 0
+    assert state.protection is True
+
+
+def test_cycle_counter_is_32_bit_and_faults_are_bits():
+    regs = make_regs(AKKU2_IDLE, **{"1d": 1, "1e": 2, "1c": 0x0014, "19": 0, "1b": 0})
+    state = protocol.decode(regs)
+    assert state.cycles == 65538
+    assert state.faults == 0x14
+    assert state.protection is False
+
+
+def test_implausible_soh_is_rejected():
+    with pytest.raises(protocol.ValueRangeError):
+        protocol.decode(make_regs(AKKU2_IDLE, **{"17": 300}))

@@ -30,6 +30,11 @@ def test_state_payload_contents():
     assert data["cell_delta"] == 11
     assert data["charge_allowed"] is False
     assert data["flags"] == "8004/0400"
+    assert data["protection"] is True
+    assert (data["soh"], data["cycles"]) == (100, 20)
+    assert data["max_charge_current"] == 75.0
+    assert data["design_capacity"] == 100.0
+    assert not any(data[f"fault_{n}"] for n in ("voltage", "current", "temperature", "imbalance"))
     assert data["last_update"] == "2026-12-16T08:43:00+00:00"
 
 
@@ -86,6 +91,8 @@ def test_requested_entities_exist(cfg):
     assert {"charge_allowed", "charging", "discharging"} <= keys
     assert {"soc", "power", "cell_min", "cell_max", "cell_delta", "cell_1", "cell_4"} <= keys
     assert "cell_5" not in keys
+    assert {"protection", "soh", "cycles", "max_charge_current", "design_capacity"} <= keys
+    assert {"fault_voltage", "fault_current", "fault_temperature", "fault_imbalance"} <= keys
 
 
 def test_attributes(cfg):
